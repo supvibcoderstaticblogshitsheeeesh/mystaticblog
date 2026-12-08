@@ -92,11 +92,16 @@
         const submitBtn = document.getElementById('rabbit-submit');
 
         const SECRET_PASSWORD = 'thtehregklewrjgwkerjgl;kwrjkr;tlhkjtr;lskgj;lwkg;owhtrglje';
-        const CHOICE_DELAY_MS = 30000;
-        const FINAL_LINK_DELAY_MS = 10000;
+        const CHOICE_DELAY_MS = 60000;
+        const FINAL_LINK_DELAY_MS = 30000;
+
+        const FIRST_PASSWORD_VARIANTS = ['kagena', 'кагена'];
+        const SECOND_PASSWORD_VARIANTS = ['аура', 'aura'];
+        const FIRST_WRONG_CYCLE = ['нет', 'неа', 'no'];
 
         let currentStage = null;
         let inputHandler = null;
+        let firstWrongCount = 0;
 
         function scrollToBottom() {
             setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
@@ -162,7 +167,6 @@
             return group;
         }
 
-        // ---- Fixed bottom input bar ----
         function showInput(placeholder, handler) {
             inputBar.classList.add('active');
             inputEl.placeholder = placeholder;
@@ -191,15 +195,24 @@
             if (e.key === 'Enter') submitInput();
         });
 
+        function matchesAny(value, variants) {
+            const v = value.trim().toLowerCase();
+            return variants.some(x => v === x.toLowerCase());
+        }
+
         // ---- Flow ----
         function startInitialPassword() {
             addMessage('Скажи пароль 😡');
             showInput('Пароль', (value) => {
-                if (value.trim().toLowerCase() === 'kagena') {
+                if (matchesAny(value, FIRST_PASSWORD_VARIANTS)) {
                     sessionStorage.setItem('rabbithole_unlocked', 'true');
                     hideInput();
                     setStage('reveal');
                     startReveal();
+                } else {
+                    const msg = FIRST_WRONG_CYCLE[firstWrongCount % FIRST_WRONG_CYCLE.length];
+                    firstWrongCount++;
+                    addMessage(msg);
                 }
             });
         }
@@ -234,25 +247,19 @@
             `;
             chat.appendChild(group);
             const link = group.querySelector('.rabbit-scroll');
-            // link.addEventListener('click', (e) => {
-            //     e.preventDefault();
-            //     const stage = currentStage || 'aura-input';
-            //     const backUrl = '../rabbithole.html#restore=' + encodeURIComponent(stage);
-            //     const scrollUrl = 'pages/secretofaura.html#p=' + encodeURIComponent(SECRET_PASSWORD)
-            //         + '&back=' + encodeURIComponent(backUrl);
-            //     window.open(scrollUrl, '_blank', 'noopener');
-            // });
-                        link.addEventListener('click', (e) => {
+            link.addEventListener('click', (e) => {
                 e.preventDefault();
                 const stage = currentStage || 'aura-input';
                 const backUrl = '../rabbithole.html#restore=' + encodeURIComponent(stage);
-                // Основной канал — localStorage
+                // Пишем в session/localStorage и в cookie — на случай любых ограничений браузера
+                sessionStorage.setItem('aura_pass', SECRET_PASSWORD);
+                sessionStorage.setItem('aura_back', backUrl);
                 localStorage.setItem('aura_pass', SECRET_PASSWORD);
                 localStorage.setItem('aura_back', backUrl);
-                // Резервный канал — cookie (на случай изоляции localStorage между вкладками)
                 document.cookie = 'aura_pass=' + encodeURIComponent(SECRET_PASSWORD) + '; path=/; max-age=300; samesite=lax';
                 document.cookie = 'aura_back=' + encodeURIComponent(backUrl) + '; path=/; max-age=300; samesite=lax';
-                window.open('pages/secretofaura.html', '_blank', 'noopener');
+                // Открываем в той же вкладке
+                window.location.href = 'pages/secretofaura.html';
             });
             scrollToBottom();
         }
@@ -262,7 +269,7 @@
         function askAuraPassword() {
             setStage('aura-input');
             showInput('Твой ответ', (value) => {
-                if (value.trim().toLowerCase() === 'аура') {
+                if (matchesAny(value, SECOND_PASSWORD_VARIANTS)) {
                     hideInput();
                     onAuraCorrect();
                 } else {
@@ -354,14 +361,14 @@
             if (location.hash) {
                 history.replaceState(null, '', location.pathname + location.search);
             }
-            if (stage !== 'aura-input') stage = 'aura-input';
             setStage('aura-input');
             addMessage('Времени почти не осталось...');
             addMessage('Направляю тебе свиток с тайным знанием - ОН ИЗМЕНИТ ТВОЮ ЖИЗНЬ.');
             addMessage('После прочтения, чтобы доказать, что ты познал истину этого текста, ответь на вопрос. Что важнее жизни?');
             showScrollLink();
-            addMessage('Каков твой ответ? Что важнее жизни???');
             askAuraPassword();
+            addMessage('Каков твой ответ? Что важнее жизни???');
+            
         }
 
         // ---- Start ----
