@@ -103,6 +103,12 @@
         let inputHandler = null;
         let firstWrongCount = 0;
 
+                window.addEventListener('pageshow', () => {
+            if (document.activeElement === inputEl) {
+                inputEl.blur();
+            }
+        });
+
         function scrollToBottom() {
             setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
         }
@@ -176,8 +182,9 @@
             scrollToBottom();
         }
 
-        function hideInput() {
+                function hideInput() {
             inputBar.classList.remove('active');
+            inputEl.blur();
             inputHandler = null;
         }
 
@@ -357,10 +364,11 @@
         }
 
         // ---- Restore from secretofaura ----
-        function restoreToStage(stage) {
+                function restoreToStage(stage) {
             if (location.hash) {
                 history.replaceState(null, '', location.pathname + location.search);
             }
+            inputEl.blur();
             setStage('aura-input');
             addMessage('Времени почти не осталось...');
             addMessage('Направляю тебе свиток с тайным знанием - ОН ИЗМЕНИТ ТВОЮ ЖИЗНЬ.');
@@ -368,7 +376,7 @@
             showScrollLink();
             askAuraPassword();
             addMessage('Каков твой ответ? Что важнее жизни???');
-            
+           
         }
 
         // ---- Start ----
