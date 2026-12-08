@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>rabbithole</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="light.css">
+    <style>
+        .rabbit-input-bar {
+            position: fixed;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 600px;
+            padding: 10px 12px;
+            background-color: rgba(44, 44, 44, 0.96);
+            border-top: 1px solid #2f2f2f;
+            backdrop-filter: blur(10px);
+            display: none;
+            gap: 8px;
+            z-index: 100;
+            box-sizing: border-box;
+            align-items: center;
+        }
+        .rabbit-input-bar.active { display: flex; }
+        .rabbit-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #fff;
+            font-size: 16px;
+            padding: 8px 12px;
+            border-radius: 18px;
+            font-family: inherit;
+        }
+        .rabbit-input::placeholder { color: #888; }
+        .rabbit-submit {
+            background-color: #3a3a3a;
+            border: 1px solid #4a4a4a;
+            border-radius: 24px;
+            padding: 8px 16px;
+            color: #8ab4f8;
+            font-size: 15px;
+            font-weight: 500;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .rabbit-submit:hover { background-color: #4a4a4a; }
+        body.theme-light .rabbit-input-bar {
+            background-color: rgba(255, 255, 255, 0.96);
+            border-top: 1px solid #e9ecef;
+        }
+        body.theme-light .rabbit-input { color: #000; }
+        body.theme-light .rabbit-submit {
+            background-color: #f1f4f9;
+            border: 1px solid rgba(0,0,0,0.03);
+            color: #2e6bb5;
+        }
+        body.theme-light .rabbit-submit:hover { background-color: #e3e9f2; }
+        body.rabbithole-page .chat { padding-bottom: 100px; }
+    </style>
+</head>
+<body class="rabbithole-page">
+    <script src="menu.js"></script>
+    <script src="audioplayer.js"></script>
+    <div class="tg-container">
+        <div class="tg-header">
+            <div class="header-content">
+                <span class="channel-name">rabbithole</span>
+                <span class="header-icons" id="menu-toggle">⋯</span>
+            </div>
+            <div class="context-menu" id="context-menu">
+                <button class="context-menu-item" id="theme-toggle">Сменить тему</button>
+            </div>
+        </div>
+        <div class="chat" id="chat"></div>
+    </div>
+
+    <div class="rabbit-input-bar" id="rabbit-input-bar">
+        <input type="text" class="rabbit-input" id="rabbit-input" placeholder="" autocomplete="off">
+        <button class="rabbit-submit" id="rabbit-submit" type="button">→</button>
+    </div>
+
+    <script>
+    (function () {
+        const chat = document.getElementById('chat');
+        const inputBar = document.getElementById('rabbit-input-bar');
+        const inputEl = document.getElementById('rabbit-input');
+        const submitBtn = document.getElementById('rabbit-submit');
+
+        const SECRET_PASSWORD = 'thtehregklewrjgwkerjgl;kwrjkr;tlhkjtr;lskgj;lwkg;owhtrglje';
+        const CHOICE_DELAY_MS = 30000;
+        const FINAL_LINK_DELAY_MS = 10000;
+
+        let currentStage = null;
+        let inputHandler = null;
+
+        function scrollToBottom() {
+            setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
+        }
+
+        function setStage(stage) {
+            currentStage = stage;
+            sessionStorage.setItem('rabbithole_stage', stage);
+        }
+
+        function addMessage(text) {
+            const el = document.createElement('div');
+            el.className = 'message';
+            el.textContent = text;
+            chat.appendChild(el);
+            scrollToBottom();
+            return el;
+        }
+
+        function addAudioPlayer(src, title) {
+            const group = document.createElement('div');
+            group.className = 'message-group';
+            group.innerHTML = `
+                <div class="message audio">
+                    <div class="audio-player" data-src="${src}">
+                        <button class="audio-play-pause">▶</button>
+                        <div class="audio-progress-container">
+                            <div class="audio-progress-bar"></div>
+                        </div>
+                        <span class="audio-title">${title}</span>
+                        <span class="audio-time-duration">0:00/0:00</span>
+                    </div>
+                </div>
+            `;
+            chat.appendChild(group);
+            if (window.initAudioPlayers) window.initAudioPlayers(group);
+            scrollToBottom();
+            return group;
+        }
+
+        function addChoice(messageText, buttons, onChoose) {
+            const group = document.createElement('div');
+            group.className = 'message-group';
+            const buttonsHtml = buttons.map((b, i) =>
+                `<button class="tg-button rabbit-choice" data-index="${i}" type="button">${b}</button>`
+            ).join('');
+            group.innerHTML = `
+                <div class="message">${messageText}</div>
+                <div class="message-buttons">${buttonsHtml}</div>
+            `;
+            chat.appendChild(group);
+            group.querySelectorAll('.rabbit-choice').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    group.querySelectorAll('.rabbit-choice').forEach(b => {
+                        b.disabled = true;
+                        b.style.pointerEvents = 'none';
+                        b.style.opacity = '0.5';
+                    });
+                    onChoose(parseInt(btn.dataset.index, 10));
+                });
+            });
+            scrollToBottom();
+            return group;
+        }
+
+        // ---- Fixed bottom input bar ----
+        function showInput(placeholder, handler) {
+            inputBar.classList.add('active');
+            inputEl.placeholder = placeholder;
+            inputEl.value = '';
+            inputHandler = handler;
+            setTimeout(() => inputEl.focus(), 50);
+            scrollToBottom();
+        }
+
+        function hideInput() {
+            inputBar.classList.remove('active');
+            inputHandler = null;
+        }
+
+        function submitInput() {
+            if (!inputHandler) return;
+            const value = inputEl.value;
+            if (value.trim() === '') return;
+            const handler = inputHandler;
+            inputEl.value = '';
+            handler(value);
+        }
+
+        submitBtn.addEventListener('click', submitInput);
+        inputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') submitInput();
+        });
+
+        // ---- Flow ----
+        function startInitialPassword() {
+            addMessage('Скажи пароль 😡');
+            showInput('Пароль', (value) => {
+                if (value.trim().toLowerCase() === 'kagena') {
+                    sessionStorage.setItem('rabbithole_unlocked', 'true');
+                    hideInput();
+                    setStage('reveal');
+                    startReveal();
+                }
+            });
+        }
+
+        function startReveal() {
+            const steps = [
+                'Времени почти не осталось...',
+                'Направляю тебе свиток с тайным знанием - ОН ИЗМЕНИТ ТВОЮ ЖИЗНЬ.',
+                'После прочтения, чтобы доказать, что ты познал истину этого текста, ответь на вопрос. Что важнее жизни?'
+            ];
+            steps.forEach((text, i) => {
+                setTimeout(() => {
+                    addMessage(text);
+                    if (i === steps.length - 1) {
+                        setTimeout(() => {
+                            setStage('aura-input');
+                            showScrollLink();
+                            askAuraPassword();
+                        }, 500);
+                    }
+                }, i * 1000);
+            });
+        }
+
+        function showScrollLink() {
+            const group = document.createElement('div');
+            group.className = 'message-group';
+            group.innerHTML = `
+                <div class="message-buttons">
+                    <a href="#" class="tg-button rabbit-scroll">📜 Открыть свиток</a>
+                </div>
+            `;
+            chat.appendChild(group);
+            const link = group.querySelector('.rabbit-scroll');
+            // link.addEventListener('click', (e) => {
+            //     e.preventDefault();
+            //     const stage = currentStage || 'aura-input';
+            //     const backUrl = '../rabbithole.html#restore=' + encodeURIComponent(stage);
+            //     const scrollUrl = 'pages/secretofaura.html#p=' + encodeURIComponent(SECRET_PASSWORD)
+            //         + '&back=' + encodeURIComponent(backUrl);
+            //     window.open(scrollUrl, '_blank', 'noopener');
+            // });
+                        link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const stage = currentStage || 'aura-input';
+                const backUrl = '../rabbithole.html#restore=' + encodeURIComponent(stage);
+                // Основной канал — localStorage
+                localStorage.setItem('aura_pass', SECRET_PASSWORD);
+                localStorage.setItem('aura_back', backUrl);
+                // Резервный канал — cookie (на случай изоляции localStorage между вкладками)
+                document.cookie = 'aura_pass=' + encodeURIComponent(SECRET_PASSWORD) + '; path=/; max-age=300; samesite=lax';
+                document.cookie = 'aura_back=' + encodeURIComponent(backUrl) + '; path=/; max-age=300; samesite=lax';
+                window.open('pages/secretofaura.html', '_blank', 'noopener');
+            });
+            scrollToBottom();
+        }
+
+        let auraWrongCount = 0;
+
+        function askAuraPassword() {
+            setStage('aura-input');
+            showInput('Твой ответ', (value) => {
+                if (value.trim().toLowerCase() === 'аура') {
+                    hideInput();
+                    onAuraCorrect();
+                } else {
+                    onAuraWrong();
+                }
+            });
+        }
+
+        function onAuraWrong() {
+            auraWrongCount++;
+            if (auraWrongCount === 1) {
+                addMessage('Очень хочу верить, что это просто опечатка. Жду ответ.');
+            } else if (auraWrongCount === 2) {
+                addMessage('Бро..... Не может быть, что ты серьезно. Так и быть, дам подсказку. Гениальность - в простоте. В ответе всего 4 буквы');
+            } else {
+                addMessage('...');
+                setTimeout(() => addMessage('...'), 500);
+                setTimeout(() => addMessage('...'), 1000);
+            }
+        }
+
+        function onAuraCorrect() {
+            setStage('post-aura');
+            const msgs = [
+                'НУ ЕСТЕСТВЕННО!',
+                'больше никаких букв',
+                'но ещё не всё',
+                'прослушай внимательно'
+            ];
+            msgs.forEach((text, i) => {
+                setTimeout(() => {
+                    addMessage(text);
+                    if (i === msgs.length - 1) setTimeout(showFirstAudio, 500);
+                }, i * 600);
+            });
+        }
+
+        function showFirstAudio() {
+            setStage('first-audio');
+            addAudioPlayer('audio/rabbithole-listen.mp3', 'послушай внимательно');
+            setTimeout(showFirstChoice, CHOICE_DELAY_MS);
+        }
+
+        function showFirstChoice() {
+            setStage('first-choice');
+            addChoice('Выберите, что сказать.', [
+                'Я всё понял. Благослови меня на свэг.',
+                'Я ничего не понял Зачем я тут?'
+            ], (index) => {
+                if (index === 0) {
+                    addAudioPlayer('audio/rabbithole-svagg.mp3', 'благословение на свэг');
+                } else {
+                    addAudioPlayer('audio/rabbithole-confused.mp3', 'зачем я тут');
+                }
+                setStage('second-choice-pending');
+                setTimeout(showSecondChoice, CHOICE_DELAY_MS);
+            });
+        }
+
+        function showSecondChoice() {
+            setStage('second-choice');
+            addChoice('Скажи одно, что тебе нравится больше всего в жизни?', [
+                'Флексить',
+                'Чиллить'
+            ], () => {
+                showFinal();
+            });
+        }
+
+        function showFinal() {
+            setStage('final');
+            addAudioPlayer('audio/rabbithole-final.mp3', 'финал');
+            setTimeout(() => {
+                const group = document.createElement('div');
+                group.className = 'message-group';
+                group.innerHTML = `
+                    <div class="message">Ты прошёл кроличью нору.</div>
+                    <div class="message-buttons">
+                        <a href="index.html" class="tg-button">Выйти на главную</a>
+                    </div>
+                `;
+                chat.appendChild(group);
+                scrollToBottom();
+            }, FINAL_LINK_DELAY_MS);
+        }
+
+        // ---- Restore from secretofaura ----
+        function restoreToStage(stage) {
+            if (location.hash) {
+                history.replaceState(null, '', location.pathname + location.search);
+            }
+            if (stage !== 'aura-input') stage = 'aura-input';
+            setStage('aura-input');
+            addMessage('Времени почти не осталось...');
+            addMessage('Направляю тебе свиток с тайным знанием - ОН ИЗМЕНИТ ТВОЮ ЖИЗНЬ.');
+            addMessage('После прочтения, чтобы доказать, что ты познал истину этого текста, ответь на вопрос. Что важнее жизни?');
+            showScrollLink();
+            addMessage('Каков твой ответ? Что важнее жизни???');
+            askAuraPassword();
+        }
+
+        // ---- Start ----
+        const hash = location.hash.substring(1);
+        const params = new URLSearchParams(hash);
+        const restoreStage = params.get('restore');
+        const unlocked = sessionStorage.getItem('rabbithole_unlocked') === 'true';
+
+        if (restoreStage) {
+            sessionStorage.setItem('rabbithole_unlocked', 'true');
+            restoreToStage(restoreStage);
+        } else if (unlocked) {
+            startReveal();
+        } else {
+            startInitialPassword();
+        }
+    })();
+    </script>
+</body>
+</html>
